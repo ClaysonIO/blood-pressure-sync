@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, inRange, localWall, mergeReadings, normalize, parseJsonl, summarize, trend } from '../js/history.js';
+import { DAY, inRange, localWall, mergeReadings, newReadings, normalize, parseJsonl, sourcesOf, summarize, trend } from '../js/history.js';
+import { toLine } from '../js/github.js';
 
 const r = (date, systolic, diastolic, extra) => ({ date, systolic, diastolic, pulse: 60, ...extra });
 
@@ -43,4 +44,22 @@ test('averages by day and breaks the line where readings are missing', () => {
   assert.deepEqual(runs.map((x) => x.length), [2, 1]);
   assert.deepEqual([runs[0][0].systolic, runs[0][0].pulse], [125, 70]);
   assert.ok(runs[1][0].t - runs[0][1].t > 7 * DAY);
+});
+
+test('sources: a list, one name, or the older device field, without repeats', () => {
+  assert.deepEqual(sourcesOf({ source: [' Doctor ', 'doctor', 'Home  cuff', 3, ''] }), ['Doctor', 'Home cuff']);
+  assert.deepEqual(sourcesOf({ source: 'Doctor' }), ['Doctor']);
+  assert.deepEqual(sourcesOf({ device: 'Omron BP5250' }), ['Omron BP5250']);
+  assert.deepEqual(sourcesOf({}), []);
+});
+
+test('an import brings only what is missing', () => {
+  const have = [r('2026-04-09T07:30:41', 121, 79, { raw: 'ab' })];
+  const fresh = newReadings(have, [r('2026-04-09T07:30:00', 121, 79), r('2026-04-10T07:30:00', 121, 79), r('2026-04-10T07:30:00', 121, 79), r(null, 121, 79)]);
+  assert.deepEqual(fresh.map((x) => x.date), ['2026-04-10T07:30:00']);
+});
+
+test('exported lines read back the same', () => {
+  const full = { date: '2026-04-09T07:30:41', systolic: 121, diastolic: 79, pulse: 60, irregularHeartbeat: false, movement: true, sequence: 7, source: ['Omron BP5250'], syncedAt: '2026-04-09T12:00:00.000Z', raw: 'ab' };
+  assert.deepEqual(parseJsonl(toLine(full)), [full]);
 });

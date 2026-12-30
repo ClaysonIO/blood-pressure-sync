@@ -1,6 +1,6 @@
 // Reads and stores readings in the chosen repository: every .jsonl file under
 // data/blood pressure/ is history, and new readings go to <year>.jsonl there.
-import { parseJsonl } from './history.js';
+import { keyOf, normalize, parseJsonl, sourcesOf } from './history.js';
 
 const API = 'https://api.github.com';
 export const FOLDER = 'data/blood pressure';
@@ -46,7 +46,7 @@ function encode(text) {
   return btoa(s);
 }
 
-/** Fields in the order they are written. `raw` keeps the monitor's own 16 bytes. */
+/** Fields in the order they are written; unknown ones are left out. `raw` keeps the monitor's own 16 bytes. */
 export function toLine(r) {
   return JSON.stringify({
     date: r.date,
@@ -56,7 +56,7 @@ export function toLine(r) {
     irregularHeartbeat: r.irregularHeartbeat,
     movement: r.movement,
     sequence: r.sequence,
-    device: r.device,
+    source: sourcesOf(r),
     syncedAt: r.syncedAt,
     raw: r.raw,
   });
@@ -67,9 +67,15 @@ export function mergeLines(text, readings) {
   const lines = text.split('\n').filter((l) => l.trim());
   const seen = new Set();
   const dates = lines.map((l) => {
-    try { const o = JSON.parse(l); if (o.raw) seen.add(o.raw); return o.date ?? ''; } catch { return ''; }
+    try {
+      const o = JSON.parse(l);
+      const r = normalize(o);
+      if (o.raw) seen.add(o.raw);
+      if (r) seen.add(keyOf({ ...r, raw: undefined }));
+      return r?.date ?? o.date ?? '';
+    } catch { return ''; }
   });
-  const fresh = readings.filter((r) => !seen.has(r.raw) && seen.add(r.raw)).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+  const fresh = readings.filter((r) => !seen.has(keyOf(r)) && seen.add(keyOf(r))).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
   for (const r of fresh) {
     let at = lines.length;
     if (r.date) while (at > 0 && dates[at - 1] > r.date) at--;

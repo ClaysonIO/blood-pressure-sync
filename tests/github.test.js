@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listRepositories, loadHistory, mergeLines, saveReadings } from '../js/github.js';
 
-const r = (date, raw, extra = {}) => ({ date, systolic: 120, diastolic: 80, pulse: 60, irregularHeartbeat: false, movement: false, sequence: 1, device: 'Omron BP5250', syncedAt: '2026-12-30T12:00:00.000Z', raw, saved: false, ...extra });
+const r = (date, raw, extra = {}) => ({ date, systolic: 120, diastolic: 80, pulse: 60, irregularHeartbeat: false, movement: false, sequence: 1, source: ['Omron BP5250'], syncedAt: '2026-12-30T12:00:00.000Z', raw, saved: false, ...extra });
 
 export function fakeGitHub(files = {}) {
   const gh = { files, puts: [], blobs: 0, conflicts: 0, status: 0 };
@@ -50,7 +50,7 @@ test('writes one JSON line per reading into a file per year', async () => {
   assert.deepEqual(Object.keys(gh.files), ['data/blood pressure/2026.jsonl', 'data/blood pressure/2027.jsonl']);
   const lines = gh.files['data/blood pressure/2026.jsonl'].trimEnd().split('\n').map(JSON.parse);
   assert.deepEqual(lines.map((l) => l.raw), ['a', 'b']);
-  assert.deepEqual(Object.keys(lines[0]), ['date', 'systolic', 'diastolic', 'pulse', 'irregularHeartbeat', 'movement', 'sequence', 'device', 'syncedAt', 'raw']);
+  assert.deepEqual(Object.keys(lines[0]), ['date', 'systolic', 'diastolic', 'pulse', 'irregularHeartbeat', 'movement', 'sequence', 'source', 'syncedAt', 'raw']);
   assert.equal(gh.puts[0].message, 'Add 2 blood pressure readings (2026)');
 });
 
@@ -123,4 +123,13 @@ test('new readings join an existing folder and leave its other files alone', asy
   await save(gh, [r('2026-03-01T08:00:00', 'a')]);
   assert.deepEqual(Object.keys(gh.files), ['data/Blood Pressure/data.jsonl', 'data/Blood Pressure/2026.jsonl']);
   assert.equal(gh.files['data/Blood Pressure/data.jsonl'], 'x');
+});
+
+test('a typed reading is written with its source and without fields nobody knows', () => {
+  const typed = { date: '2026-03-01T08:00:00', systolic: 121, diastolic: 79, pulse: null, source: ['Doctor'], syncedAt: 'x' };
+  const { text, added } = mergeLines('', [typed]);
+  assert.equal(added, 1);
+  assert.deepEqual(JSON.parse(text), { date: '2026-03-01T08:00:00', systolic: 121, diastolic: 79, pulse: null, source: ['Doctor'], syncedAt: 'x' });
+  assert.equal(mergeLines(text, [typed]).added, 0);
+  assert.equal(mergeLines('{"dateTime":"2026-03-01T08:00:00-05:00","sys":121,"dia":79}', [typed]).added, 0);
 });

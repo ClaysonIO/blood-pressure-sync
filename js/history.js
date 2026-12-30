@@ -14,6 +14,19 @@ function wallTime(value) {
   return Number.isNaN(Date.parse(wall)) ? null : wall;
 }
 
+/**
+ * Where a reading came from, as a list of names without repeats. Accepts a list,
+ * a single name, or the `device` field that the first version of the app wrote.
+ */
+export function sourcesOf(o) {
+  const names = [o.source ?? o.device ?? []].flat().filter((s) => typeof s === 'string').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  return names.filter((s, i) => names.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i);
+}
+
+const minuteKey = (r) => `${(r.date ?? r.syncedAt ?? '').slice(0, 16)} ${r.systolic}/${r.diastolic}`;
+/** What makes a reading itself: the monitor's own bytes, or else its minute and values. */
+export const keyOf = (r) => r.raw ?? minuteKey(r);
+
 /** Accepts this app's records and older ones that use dateTime, sys and dia. */
 export function normalize(o) {
   if (!o || typeof o !== 'object') return null;
@@ -23,9 +36,11 @@ export function normalize(o) {
   const pulse = Number(pick(o, ['pulse', 'heartRate', 'bpm']));
   if (!(systolic > 0) || !(diastolic > 0)) return null;
   const r = { date, systolic, diastolic, pulse: pulse > 0 ? pulse : null };
-  if (o.irregularHeartbeat) r.irregularHeartbeat = true;
-  if (o.movement) r.movement = true;
-  if (o.raw) r.raw = o.raw;
+  for (const k of ['irregularHeartbeat', 'movement']) if (typeof o[k] === 'boolean') r[k] = o[k];
+  if (Number.isInteger(o.sequence)) r.sequence = o.sequence;
+  if (sourcesOf(o).length) r.source = sourcesOf(o);
+  if (typeof o.syncedAt === 'string') r.syncedAt = o.syncedAt;
+  if (typeof o.raw === 'string' && o.raw) r.raw = o.raw;
   return r;
 }
 
@@ -47,7 +62,7 @@ export function mergeReadings(...lists) {
   const out = [];
   for (const r of lists.flat()) {
     if (r.raw && raws.has(r.raw)) continue;
-    const minute = r.date && `${r.date.slice(0, 16)} ${r.systolic}/${r.diastolic}`;
+    const minute = r.date && minuteKey(r);
     if (minute && minutes.has(minute)) continue;
     if (r.raw) raws.add(r.raw);
     if (minute) minutes.add(minute);
@@ -55,6 +70,12 @@ export function mergeReadings(...lists) {
   }
   const when = (r) => r.date ?? r.syncedAt ?? '';
   return out.sort((a, b) => when(b).localeCompare(when(a)));
+}
+
+/** The readings in `incoming` that `have` lacks. Undated ones count only if the monitor's bytes identify them. */
+export function newReadings(have, incoming) {
+  const seen = new Set(have.flatMap((r) => [keyOf(r), minuteKey(r)]));
+  return incoming.filter((r) => (r.date || r.raw) && !seen.has(keyOf(r)) && !seen.has(minuteKey(r)) && seen.add(keyOf(r)) && seen.add(minuteKey(r)));
 }
 
 export const DAY = 86_400_000;

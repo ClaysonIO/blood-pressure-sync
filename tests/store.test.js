@@ -30,3 +30,16 @@ test('when space runs out the copy of GitHub gives way, not new readings', () =>
   assert.equal(readings.all().length, 20);
   assert.deepEqual(settings.history, {});
 });
+
+test('typed readings have a source, are not doubled, and can be taken back until uploaded', () => {
+  room = Infinity;
+  readings.write([]);
+  const typed = { date: '2026-02-01T08:00:00', systolic: 121, diastolic: 79, pulse: null };
+  assert.equal(readings.add([typed, typed], 'Manual'), 1);
+  assert.deepEqual(readings.all()[0].source, ['Manual']);
+  assert.equal(readings.undo(typed), true);
+  readings.add([typed], 'Manual');
+  readings.markSaved([typed]);
+  assert.equal(readings.undo(typed), false);
+  assert.equal(readings.all().length, 1);
+});

@@ -38,15 +38,20 @@
 
     <section id="empty" hidden>
       <h2>No readings yet</h2>
-      <p class="muted">Pair your monitor to bring in its stored readings, or connect GitHub to show the history you already have there.</p>
+      <p class="muted">Pair your monitor to bring in its stored readings, or connect GitHub to show the history you already have there. You can also type readings in or import a JSONL file.</p>
       <div class="buttons">
         <button class="primary" id="empty-pair">Pair monitor</button>
         <button id="empty-github">Connect GitHub</button>
+        <button id="empty-add">Add by hand</button>
+        <button id="empty-import">Import file</button>
       </div>
     </section>
 
     <section id="latest" class="latest" hidden>
-      <p class="muted">Latest, <span id="latest-when"></span></p>
+      <div class="row">
+        <p>Latest, <span id="latest-when"></span></p>
+        <button id="add">Add</button>
+      </div>
       <div class="numbers">
         <div><strong id="latest-bp"></strong><span>mmHg</span></div>
         <div><strong id="latest-pulse"></strong><span>pulse</span></div>
@@ -113,6 +118,16 @@
       </form>
     </section>
 
+    <section>
+      <h2>Your data</h2>
+      <p class="muted">One JSONL file, a reading per line. Importing skips readings that are already here.</p>
+      <div class="buttons">
+        <button id="import">Import</button>
+        <button id="export">Export</button>
+      </div>
+      <input type="file" id="import-file" multiple hidden>
+    </section>
+
     <details>
       <summary>More options</summary>
       <label class="check"><input type="checkbox" id="mark-sent">
@@ -128,6 +143,30 @@
         <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code> in Chrome, choose Enabled and restart Chrome.</p>
       <pre id="log" tabindex="0" aria-label="Connection log"></pre>
     </details>
+  </dialog>
+
+  <dialog id="add-dialog" aria-label="Add a reading">
+    <header><h1>Add a reading</h1><button id="add-cancel">Cancel</button></header>
+    <section>
+      <form id="add-form">
+        <div class="fields">
+          <div><label for="add-systolic">Systolic</label><input id="add-systolic" type="number" inputmode="numeric" min="40" max="300" placeholder="top" required></div>
+          <div><label for="add-diastolic">Diastolic</label><input id="add-diastolic" type="number" inputmode="numeric" min="20" max="200" placeholder="bottom" required></div>
+          <div><label for="add-pulse">Pulse</label><input id="add-pulse" type="number" inputmode="numeric" min="20" max="250" placeholder="optional"></div>
+        </div>
+        <label for="add-date">When</label>
+        <input id="add-date" type="datetime-local" required>
+        <div role="group" aria-labelledby="source-label">
+          <label id="source-label" for="add-source">Source</label>
+          <div class="options" id="source-options"></div>
+          <div class="typed">
+            <input id="add-source" type="text" maxlength="60" autocomplete="off" placeholder="New source, such as Doctor">
+            <button type="button" id="source-add">Add</button>
+          </div>
+        </div>
+        <button class="primary">Save reading</button>
+      </form>
+    </section>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>

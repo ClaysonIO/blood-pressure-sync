@@ -1,7 +1,8 @@
 import { chooseMonitor, isSupported, PairingNeeded, rememberedMonitor, runSession, waitForAdvertisement } from './monitor.js';
 import { drawChart } from './chart.js';
-import { listRepositories, loadHistory, saveReadings } from './github.js';
-import { DAY, inRange, mergeReadings, RANGES, summarize } from './history.js';
+import { listRepositories, loadHistory, saveReadings, toLine } from './github.js';
+import { DAY, inRange, localWall, mergeReadings, newReadings, parseJsonl, RANGES, sourcesOf, summarize } from './history.js';
+import { SOURCE } from './protocol.js';
 import { pairingKey, readings, settings } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,7 +23,7 @@ function toast(state, text, action) {
   clearTimeout(toastTimer);
   const el = $('toast');
   // Everything behind an open dialog is out of reach, so the toast goes with it.
-  const home = $('settings').open ? $('settings') : document.body;
+  const home = document.querySelector('dialog[open]') ?? document.body;
   if (el.parentNode !== home) home.append(el);
   el.dataset.state = state;
   el.hidden = false;
@@ -30,7 +31,7 @@ function toast(state, text, action) {
   $('toast-action').hidden = !action;
   $('toast-action').textContent = action?.label ?? '';
   $('toast-action').onclick = () => { hideToast(); action?.run(); };
-  if (state !== 'busy') toastTimer = setTimeout(hideToast, state === 'error' ? 12_000 : 4000);
+  if (state !== 'busy') toastTimer = setTimeout(hideToast, state === 'error' ? 12_000 : action ? 8000 : 4000);
 }
 function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
 
@@ -65,7 +66,7 @@ function setMode(next, text = '') { mode = next; message = text; render(); }
 
 async function session(extra = {}) {
   let added = 0;
-  const known = new Set(readings.all().map((r) => r.raw));
+  const known = new Set(readings.all().map((r) => r.raw).filter(Boolean));
   const wantsFull = fullRead || known.size === 0;
   const result = await runSession(device, {
     key: pairingKey(),
@@ -84,7 +85,7 @@ async function session(extra = {}) {
       if (i || announce) toast('busy', i ? `Syncing with your monitor… ${plural(i, 'reading')}` : 'Syncing with your monitor…');
     },
     onRecords: (records) => {
-      added = readings.add(records, 'Omron BP5250');
+      added = readings.add(records, SOURCE);
       if (wantsFull) fullRead = false;
       log(`${plural(added, 'new reading')}`);
       render();
@@ -241,6 +242,8 @@ $('settings').onclose = () => {
   if (mode === 'pairing') { setMode('idle'); listen(); }
 };
 $('empty-pair').onclick = openPairing;
+$('empty-import').onclick = $('import').onclick = () => $('import-file').click();
+$('empty-add').onclick = $('add').onclick = openAdd;
 $('empty-github').onclick = $('github-notice-open').onclick = () => { openSettings(); $('github').scrollIntoView(); $('token').focus(); };
 $('connect').onclick = () => {
   if (!isSupported()) return openSettings();
@@ -291,10 +294,17 @@ async function syncGitHub({ quiet = false } = {}) {
   saving = true;
   githubError = '';
   render();
-  const waiting = readings.unsaved();
+  let waiting = readings.unsaved();
   if (waiting.length) toast('busy', `Saving ${plural(waiting.length, 'new reading')} to GitHub…`);
   else if (!quiet) toast('busy', 'Syncing with GitHub…');
   try {
+    // Typed or imported readings may already be there, in a file from another tool.
+    if (waiting.some((r) => !r.raw)) {
+      const there = Object.values(await loadHistory(token, repo, history)).flatMap((f) => f.readings);
+      const fresh = new Set(newReadings(there, waiting.filter((r) => !r.raw)));
+      if (settings.repo === repo) readings.markSaved(waiting.filter((r) => !r.raw && !fresh.has(r)));
+      waiting = waiting.filter((r) => r.raw || fresh.has(r));
+    }
     if (waiting.length) {
       await saveReadings(token, repo, waiting, (group) => { if (settings.repo === repo) readings.markSaved(group); });
       log('Saved to GitHub');
@@ -302,7 +312,7 @@ async function syncGitHub({ quiet = false } = {}) {
     const files = await loadHistory(token, repo, history);
     if (settings.repo === repo && settings.token === token) { history = files; settings.history = files; }
     if (waiting.length) toast('success', `${plural(waiting.length, 'new reading')} saved to GitHub.`);
-    else if (!quiet) toast('success', 'History is up to date.');
+    else if (!quiet || $('toast').dataset.state === 'busy') toast('success', 'History is up to date.');
   } catch (e) {
     log(`GitHub: ${e.message}`);
     if (settings.repo === repo && settings.token === token) {
@@ -368,6 +378,128 @@ $('forget-token').onclick = () => { settings.token = null; choosingRepo = false;
 $('github-notice-local').onclick = () => { settings.localOnly = true; renderHistory(); };
 $('github-action').onclick = () => syncGitHub();
 addEventListener('online', () => syncGitHub({ quiet: true }));
+
+// ---- Adding a reading by hand ------------------------------------------------
+const MANUAL = 'Manual';
+const everything = () => mergeReadings(readings.all(), ...Object.values(history).map((f) => f.readings));
+let sourceOptions = []; // { name, on }
+let uploadTimer = 0;
+
+function openAdd() {
+  $('add-form').reset();
+  const now = localWall(new Date()).slice(0, 16);
+  $('add-date').value = now;
+  $('add-date').max = now;
+  const known = sourcesOf({ source: [MANUAL, ...everything().flatMap(sourcesOf)] });
+  sourceOptions = known.map((name) => ({ name, on: name === MANUAL }));
+  renderSources();
+  $('add-dialog').showModal();
+  $('add-systolic').focus();
+}
+function renderSources() {
+  $('source-options').replaceChildren(...sourceOptions.map((o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = o.name;
+    b.setAttribute('aria-pressed', o.on);
+    b.onclick = () => { o.on = !o.on; b.setAttribute('aria-pressed', o.on); };
+    return b;
+  }));
+}
+/** Selects what was typed, making a new source when there is none by that name. */
+function takeTypedSource() {
+  for (const name of sourcesOf({ source: $('add-source').value.split(',') })) {
+    const known = sourceOptions.find((o) => o.name.toLowerCase() === name.toLowerCase());
+    if (known) known.on = true;
+    else {
+      // Naming where it came from replaces the default.
+      for (const o of sourceOptions) if (o.name === MANUAL) o.on = false;
+      sourceOptions.push({ name, on: true });
+    }
+  }
+  $('add-source').value = '';
+  renderSources();
+}
+$('source-add').onclick = () => { takeTypedSource(); $('add-source').focus(); };
+$('add-source').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); takeTypedSource(); } };
+$('add-cancel').onclick = () => $('add-dialog').close();
+$('add-dialog').onclose = () => document.body.append($('toast'));
+const checkOrder = () => {
+  const wrong = $('add-diastolic').value && Number($('add-diastolic').value) >= Number($('add-systolic').value);
+  $('add-diastolic').setCustomValidity(wrong ? 'The bottom number must be lower than the top number.' : '');
+};
+$('add-systolic').oninput = $('add-diastolic').oninput = checkOrder;
+$('add-form').onsubmit = (e) => {
+  e.preventDefault();
+  takeTypedSource();
+  const picked = sourceOptions.filter((o) => o.on).map((o) => o.name);
+  const reading = {
+    date: `${$('add-date').value}:00`.slice(0, 19),
+    systolic: Number($('add-systolic').value),
+    diastolic: Number($('add-diastolic').value),
+    pulse: Number($('add-pulse').value) || null,
+    source: picked.length ? picked : [MANUAL],
+  };
+  if (!newReadings(everything(), [reading]).length) return toast('error', 'That reading is already here.');
+  readings.add([reading], MANUAL);
+  $('add-dialog').close();
+  render();
+  renderHistory();
+  toast('success', 'Reading added.', {
+    label: 'Undo',
+    run: () => {
+      clearTimeout(uploadTimer);
+      if (readings.undo(reading)) toast('success', 'Reading removed.');
+      else toast('error', 'Already saved to GitHub. Remove its line from the file there.');
+      render();
+      renderHistory();
+      syncGitHub({ quiet: true });
+    },
+  });
+  // Leaves time to take back a typing mistake before it is uploaded.
+  clearTimeout(uploadTimer);
+  uploadTimer = setTimeout(syncGitHub, 8000);
+};
+
+// ---- Files ---------------------------------------------------------------------
+$('import-file').onchange = async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  toast('busy', 'Importing…');
+  try {
+    const text = (await Promise.all(files.map((f) => f.text()))).join('\n');
+    const found = parseJsonl(text);
+    const lines = text.split('\n').filter((l) => l.trim()).length;
+    const usable = found.filter((r) => r.date || r.raw);
+    const fresh = newReadings(everything(), usable);
+    readings.add(fresh, 'Imported');
+    const rest = [
+      usable.length > fresh.length && `${usable.length - fresh.length} already here.`,
+      lines > usable.length && `${plural(lines - usable.length, 'line')} skipped: no blood pressure reading or date.`,
+    ].filter(Boolean).join(' ');
+    log(`Import: ${fresh.length} of ${lines}`);
+    render();
+    renderHistory();
+    if (!usable.length) return toast('error', 'No blood pressure readings found in that file.');
+    if (fresh.length) document.querySelector('dialog[open]')?.close();
+    toast('success', `${plural(fresh.length, 'reading')} imported. ${rest}`.trim());
+    if (fresh.length) uploadTimer = setTimeout(syncGitHub, 4000);
+  } catch (err) {
+    log(`Import: ${err.message}`);
+    toast('error', `Import failed. ${err.message}`);
+  }
+};
+$('export').onclick = () => {
+  const all = everything().reverse();
+  if (!all.length) return toast('error', 'There are no readings to export yet.');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([all.map((r) => `${toLine(r)}\n`).join('')], { type: 'application/x-ndjson' }));
+  a.download = `blood-pressure-${localWall(new Date()).slice(0, 10)}.jsonl`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  toast('success', `${plural(all.length, 'reading')} exported.`);
+};
 
 // ---- Rendering -----------------------------------------------------------------
 const dayTime = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -445,7 +577,7 @@ function render() {
 // on every step of a sync.
 let chartWidth = 0;
 function renderHistory() {
-  const all = mergeReadings(readings.all(), ...Object.values(history).map((f) => f.readings));
+  const all = everything();
   const last = all[0];
   $('empty').hidden = Boolean(last);
   $('latest').hidden = $('trend').hidden = $('history').hidden = !last;
@@ -489,7 +621,7 @@ function renderHistory() {
       describe: (r) => ({
         title: formatDate(r),
         rows: [['systolic', 'systolic', r.systolic], ['diastolic', 'diastolic', r.diastolic], ...(r.pulse ? [['pulse', 'pulse', r.pulse]] : [])],
-        note: flags(r),
+        note: [flags(r), sourcesOf(r).join(', ')].filter(Boolean).join('. '),
       }),
     });
     $('legend-unit').textContent = `Line: ${{ day: 'daily', week: 'weekly', month: 'monthly' }[unit]} average`;
@@ -499,7 +631,7 @@ function renderHistory() {
     const li = document.createElement('li');
     const cell = (tag, t) => { const el = document.createElement(tag); el.textContent = t; li.append(el); return el; };
     const when = cell('span', formatDate(r, listTime));
-    if (flags(r)) { const s = document.createElement('small'); s.textContent = flags(r); when.append(s); }
+    for (const t of [sourcesOf(r).join(', '), flags(r)]) if (t) { const s = document.createElement('small'); s.textContent = t; when.append(s); }
     cell('b', `${r.systolic}/${r.diastolic}`);
     cell('span', r.pulse ? `${r.pulse} bpm` : '');
     return li;

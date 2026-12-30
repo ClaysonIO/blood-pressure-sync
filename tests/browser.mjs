@@ -185,15 +185,63 @@ try {
   assert.equal(await dots(), 8, 'a failed sync keeps the chart');
   step('reopens from cache, reconnects without duplicating, survives a failed sync');
 
+  const add = async (sys, dia) => {
+    await page.click('#add');
+    await page.fill('#add-systolic', sys);
+    await page.fill('#add-diastolic', dia);
+  };
+  const last = () => JSON.parse(files['data/Blood Pressure/2026.jsonl'].trimEnd().split('\n').at(-1));
+  const uploaded = async (n) => { for (let i = 0; count() !== n && i < 120; i++) await page.waitForTimeout(100); assert.equal(count(), n); };
+  await add('80', '120');
+  await page.click('#add-form .primary');
+  assert.ok(await text('add-dialog').isVisible(), 'swapped numbers are refused');
+  await page.fill('#add-systolic', '122');
+  await page.fill('#add-diastolic', '77');
+  assert.equal(await page.locator('#source-options [aria-pressed="true"]').innerText(), 'Manual');
+  await page.fill('#add-source', 'Doctor');
+  await page.click('#source-add');
+  assert.equal(await page.locator('#source-options [aria-pressed="true"]').innerText(), 'Doctor');
+  await page.click('#source-options >> text=Manual');
+  await shot(page, '9-add');
+  await page.click('#add-form .primary');
+  await toast('Reading added', 'success');
+  await see('latest-bp', '122/77');
+  await page.click('#toast-action');
+  await toast('Reading removed', 'success');
+  await see('latest-bp', '127/81');
+  await add('123', '78');
+  await page.fill('#add-source', 'Doctor'); // not confirmed with Add, still counts
+  await page.click('#add-form .primary');
+  await uploaded(14);
+  assert.deepEqual([last().systolic, last().pulse, last().source], [123, null, ['Doctor']]);
+  await page.click('#add');
+  assert.deepEqual(await page.locator('#source-options button').allInnerTexts(), ['Manual', 'Doctor', 'Omron BP5250']);
+  await page.click('#add-cancel');
+  step('adds a reading by hand with sources, and takes one back');
+
+  await page.click('#open-settings');
+  await shot(page, '10-settings');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
+  const exported = await fs.readFile(await download.path(), 'utf8');
+  assert.match(download.suggestedFilename(), /^blood-pressure-\d{4}-\d\d-\d\d\.jsonl$/);
+  assert.equal(exported.trimEnd().split('\n').length, OLD + 14);
+  await page.setInputFiles('#import-file', { name: 'x.jsonl', mimeType: '', buffer: Buffer.from(`${exported}{"date":"2026-11-01T08:00","sys":119,"dia":75}\nnonsense\n`) });
+  await toast(`1 reading imported. ${OLD + 14} already here. 1 line skipped`, 'success');
+  await uploaded(15);
+  assert.ok(files['data/Blood Pressure/2026.jsonl'].includes('"source":["Imported"]'));
+  await page.reload();
+  await toast('History is up to date', 'success');
+  step('exports everything and imports only what is missing');
+
   await page.click('#open-settings');
   await page.click('summary');
   await page.click('#forget-token');
   await page.click('#close-settings');
   await page.click('#ranges button:has-text("All")');
-  assert.equal(await dots(), OLD + 13);
+  assert.equal(await dots(), OLD + 15);
   await page.reload();
   await page.locator('#chart g.systolic .reading').first().waitFor();
-  assert.equal(await dots(), OLD + 13, 'disconnecting GitHub keeps the history on the phone');
+  assert.equal(await dots(), OLD + 15, 'disconnecting GitHub keeps the history on the phone');
   step('disconnects GitHub without losing the history');
 
   const dark = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark', storageState: await context.storageState(), serviceWorkers: 'block' });

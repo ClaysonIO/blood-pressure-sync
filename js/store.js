@@ -1,4 +1,5 @@
 // Everything the app remembers, on this phone only.
+import { keyOf, sourcesOf } from './history.js';
 import { toHex, fromHex } from './protocol.js';
 
 const get = (k, fallback) => { try { return JSON.parse(localStorage.getItem(`bp.${k}`)) ?? fallback; } catch { return fallback; } };
@@ -39,17 +40,26 @@ const when = (r) => r.date ?? r.syncedAt;
 export const readings = {
   all: () => get('readings', []),
   unsaved: () => get('readings', []).filter((r) => !r.saved),
-  add(records, device) {
+  /** `source` goes on every record that does not name its own. Returns how many were new. */
+  add(records, source) {
     const list = this.all();
-    const have = new Set(list.map((r) => r.raw));
+    const have = new Set(list.map(keyOf));
     const syncedAt = new Date().toISOString();
-    const fresh = records.filter((r) => !have.has(r.raw)).map((r) => ({ ...r, device, syncedAt, saved: false }));
+    const fresh = records.filter((r) => !have.has(keyOf(r)) && have.add(keyOf(r)))
+      .map((r) => ({ ...r, source: sourcesOf(r).length ? sourcesOf(r) : [source], syncedAt: r.syncedAt ?? syncedAt, saved: false }));
     this.write([...list, ...fresh]);
     return fresh.length;
   },
   markSaved(group) {
-    const raws = new Set(group.map((r) => r.raw));
-    this.write(this.all().map((r) => (raws.has(r.raw) ? { ...r, saved: true } : r)));
+    const keys = new Set(group.map(keyOf));
+    this.write(this.all().map((r) => (keys.has(keyOf(r)) ? { ...r, saved: true } : r)));
+  },
+  /** Takes back a reading that has not gone to GitHub yet. False when it is too late. */
+  undo(reading) {
+    const list = this.all();
+    const left = list.filter((r) => r.saved || keyOf(r) !== keyOf(reading));
+    this.write(left);
+    return left.length < list.length;
   },
   /** After switching repository every reading has to go to the new one. */
   markAllUnsaved() { this.write(this.all().map((r) => ({ ...r, saved: false }))); },
