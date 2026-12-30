@@ -35,3 +35,5 @@ The token, pairing key and recent readings are kept in the browser's local stora
 ## Development
 
 No build step. `npm start` serves the folder, `npm test` runs the unit tests, `npm run test:browser` runs the app in Chromium against a simulated monitor and GitHub. The protocol is described in [docs/protocol.md](docs/protocol.md).
+
+Every push to `main` runs the unit tests and then publishes the app with GitHub Actions (`.github/workflows/deploy.yml`). In Settings > Pages the source must be **GitHub Actions**.
