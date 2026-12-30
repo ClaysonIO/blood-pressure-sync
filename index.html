@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#eef2f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#10181b" media="(prefers-color-scheme: dark)">
+  <title>BP Sync</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <section class="status" id="status" data-state="idle" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <div>
+        <h1 id="status-title">BP Sync</h1>
+        <p id="status-text"></p>
+      </div>
+      <button id="main-action" class="primary" hidden></button>
+      <button id="cancel-pair" class="quiet" hidden>Cancel</button>
+    </section>
+
+    <section id="latest" class="latest" hidden>
+      <p class="muted" id="latest-when"></p>
+      <div class="numbers">
+        <div><strong id="latest-sys"></strong><span>Systolic</span></div>
+        <div><strong id="latest-dia"></strong><span>Diastolic</span></div>
+        <div><strong id="latest-pulse"></strong><span>Pulse</span></div>
+      </div>
+      <p class="flags" id="latest-flags" hidden></p>
+    </section>
+
+    <section class="row" id="clock" hidden>
+      <div>
+        <h2>Monitor clock</h2>
+        <p id="clock-text"></p>
+      </div>
+      <button id="clock-set">Set time</button>
+    </section>
+
+    <section id="github">
+      <div class="row">
+        <div>
+          <h2>GitHub</h2>
+          <p id="github-text"></p>
+        </div>
+        <button id="github-action" hidden></button>
+      </div>
+      <form id="token-form" hidden>
+        <label for="token">Personal access token</label>
+        <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required>
+        <p class="muted">Use a fine-grained token with access to one repository and Contents set to read and write. It stays on this phone.
+          <a href="https://github.com/settings/personal-access-tokens/new?name=BP+Sync&amp;description=Stores+blood+pressure+readings&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a token</a></p>
+        <button class="primary">Continue</button>
+      </form>
+      <form id="repo-form" hidden>
+        <label for="repo">Repository for your readings</label>
+        <select id="repo" required></select>
+        <p class="warn" id="repo-warning" hidden>This repository is public. Anyone could read your blood pressure history.</p>
+        <button class="primary">Save readings here</button>
+      </form>
+    </section>
+
+    <section id="history" hidden>
+      <h2>History</h2>
+      <ol id="history-list"></ol>
+      <button id="history-more" class="quiet" hidden>Show more</button>
+    </section>
+
+    <details>
+      <summary>Settings and troubleshooting</summary>
+      <label class="check"><input type="checkbox" id="mark-sent">
+        <span>Mark readings as transferred on the monitor<br><small>Stops the monitor's sync reminder. Omron Connect will no longer receive those readings.</small></span></label>
+      <div class="buttons">
+        <button id="read-all">Read all 80 slots again</button>
+        <button id="pair-again">Pair again</button>
+        <button id="change-repo">Change repository</button>
+        <button id="forget-token">Remove GitHub token</button>
+        <button id="copy-log">Copy connection log</button>
+      </div>
+      <p class="muted" id="remember-tip" hidden>To connect without choosing the monitor each time, open
+        <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code> in Chrome, choose Enabled and restart Chrome.</p>
+      <pre id="log" tabindex="0" aria-label="Connection log"></pre>
+    </details>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
