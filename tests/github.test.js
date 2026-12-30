@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listRepositories, mergeLines, saveReadings } from '../js/github.js';
+import { listRepositories, loadHistory, mergeLines, saveReadings } from '../js/github.js';
 
-const r = (date, raw, extra = {}) => ({ date, systolic: 120, diastolic: 80, pulse: 60, irregularHeartbeat: false, movement: false, sequence: 1, device: 'Omron BP5250', syncedAt: '2026-12-30T12:00:00.000Z', raw, saved: false, ...extra });
+const r = (date, raw, extra = {}) => ({ date, systolic: 120, diastolic: 80, pulse: 60, irregularHeartbeat: false, movement: false, sequence: 1, source: ['Omron BP5250'], syncedAt: '2026-12-30T12:00:00.000Z', raw, saved: false, ...extra });
 
 export function fakeGitHub(files = {}) {
-  const gh = { files, puts: [], conflicts: 0, status: 0 };
+  const gh = { files, puts: [], blobs: 0, conflicts: 0, status: 0 };
+  const sha = (text) => `sha${text.length}`;
   const json = (status, body) => new Response(JSON.stringify(body), { status });
   gh.fetch = async (url, { method, body, headers }) => {
     assert.equal(headers.Authorization, 'Bearer tok');
@@ -14,6 +15,18 @@ export function fakeGitHub(files = {}) {
     if (path === '/user/repos') return json(200, [{ full_name: 'a/b', private: true, permissions: { push: true } }, { full_name: 'a/readonly', permissions: { push: false } }]);
     const name = path.replace('/repos/a/b/contents/', '');
     if (method === 'GET') {
+      if (path === '/repos/a/b/contents/data') {
+        const dirs = [...new Set(Object.keys(gh.files).filter((f) => f.split('/').length > 2).map((f) => f.split('/').slice(0, 2).join('/')))];
+        return dirs.length ? json(200, dirs.map((d) => ({ type: 'dir', path: d, sha: d }))) : json(404, {});
+      }
+      if (path.includes('/git/trees/')) {
+        const dir = `${path.split('/git/trees/')[1]}/`;
+        return json(200, { tree: Object.keys(gh.files).filter((f) => f.startsWith(dir)).map((f) => ({ type: 'blob', path: f.slice(dir.length), sha: sha(gh.files[f]) })) });
+      }
+      if (path.includes('/git/blobs/sha')) {
+        gh.blobs++;
+        return json(200, { content: Buffer.from(Object.values(gh.files).find((t) => path.endsWith(`/${sha(t)}`))).toString('base64') });
+      }
       if (path.includes('/git/blobs/')) return json(200, { content: Buffer.from(gh.files[gh.big]).toString('base64') });
       if (!(name in gh.files)) return json(404, { message: 'Not Found' });
       if (gh.big === name) return json(200, { sha: 'big', encoding: 'none', content: '' });
@@ -37,7 +50,7 @@ test('writes one JSON line per reading into a file per year', async () => {
   assert.deepEqual(Object.keys(gh.files), ['data/blood pressure/2026.jsonl', 'data/blood pressure/2027.jsonl']);
   const lines = gh.files['data/blood pressure/2026.jsonl'].trimEnd().split('\n').map(JSON.parse);
   assert.deepEqual(lines.map((l) => l.raw), ['a', 'b']);
-  assert.deepEqual(Object.keys(lines[0]), ['date', 'systolic', 'diastolic', 'pulse', 'irregularHeartbeat', 'movement', 'sequence', 'device', 'syncedAt', 'raw']);
+  assert.deepEqual(Object.keys(lines[0]), ['date', 'systolic', 'diastolic', 'pulse', 'irregularHeartbeat', 'movement', 'sequence', 'source', 'syncedAt', 'raw']);
   assert.equal(gh.puts[0].message, 'Add 2 blood pressure readings (2026)');
 });
 
@@ -82,4 +95,41 @@ test('an undated reading goes by its sync year; errors are explained', async () 
 test('offers only repositories the user can write to', async () => {
   globalThis.fetch = fakeGitHub().fetch;
   assert.deepEqual(await listRepositories('tok'), [{ name: 'a/b', private: true }]);
+});
+
+test('reads every JSONL file in the folder, whatever its capitals, and nothing else', async () => {
+  const gh = fakeGitHub({
+    'data/Blood Pressure/data.jsonl': '{"dateTime":"2026-04-09T07:30:00-04:00","sys":121,"dia":79,"pulse":60}',
+    'data/Blood Pressure/old/2024.JSONL': '{"date":"2024-01-01T07:30:00","systolic":125,"diastolic":80}\n',
+    'data/Blood Pressure/notes.md': 'hello',
+    'data/Weight/data.jsonl': '{"date":"2024-01-01T07:30:00","kg":1}',
+  });
+  globalThis.fetch = gh.fetch;
+  const first = await loadHistory('tok', 'a/b');
+  assert.deepEqual(Object.keys(first).sort(), ['data/Blood Pressure/data.jsonl', 'data/Blood Pressure/old/2024.JSONL']);
+  assert.deepEqual(first['data/Blood Pressure/data.jsonl'].readings, [{ date: '2026-04-09T07:30:00', systolic: 121, diastolic: 79, pulse: 60 }]);
+  assert.equal(gh.blobs, 2);
+  assert.deepEqual(await loadHistory('tok', 'a/b', first), first);
+  assert.equal(gh.blobs, 2, 'unchanged files are not downloaded again');
+});
+
+test('a repository without the folder has no history', async () => {
+  globalThis.fetch = fakeGitHub().fetch;
+  assert.deepEqual(await loadHistory('tok', 'a/b'), {});
+});
+
+test('new readings join an existing folder and leave its other files alone', async () => {
+  const gh = fakeGitHub({ 'data/Blood Pressure/data.jsonl': 'x' });
+  await save(gh, [r('2026-03-01T08:00:00', 'a')]);
+  assert.deepEqual(Object.keys(gh.files), ['data/Blood Pressure/data.jsonl', 'data/Blood Pressure/2026.jsonl']);
+  assert.equal(gh.files['data/Blood Pressure/data.jsonl'], 'x');
+});
+
+test('a typed reading is written with its source and without fields nobody knows', () => {
+  const typed = { date: '2026-03-01T08:00:00', systolic: 121, diastolic: 79, pulse: null, source: ['Doctor'], syncedAt: 'x' };
+  const { text, added } = mergeLines('', [typed]);
+  assert.equal(added, 1);
+  assert.deepEqual(JSON.parse(text), { date: '2026-03-01T08:00:00', systolic: 121, diastolic: 79, pulse: null, source: ['Doctor'], syncedAt: 'x' });
+  assert.equal(mergeLines(text, [typed]).added, 0);
+  assert.equal(mergeLines('{"dateTime":"2026-03-01T08:00:00-05:00","sys":121,"dia":79}', [typed]).added, 0);
 });

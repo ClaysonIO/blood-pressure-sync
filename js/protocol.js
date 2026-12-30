@@ -2,6 +2,9 @@
 // nothing here touches Bluetooth, so all of it runs under `node --test`.
 // See docs/protocol.md for where each fact comes from.
 
+/** The source recorded with every reading that comes from this monitor. */
+export const SOURCE = 'Omron BP5250';
+
 export const SERVICES = [
   'ecbe3980-c9a2-11e1-b1bd-0002a5d5c51b',
   '0000fe4a-0000-1000-8000-00805f9b34fb',
