@@ -23,7 +23,7 @@ import { createFakeMonitor } from '/tests/fake-monitor.js';
 const saved = JSON.parse(sessionStorage.fake ?? 'null');
 const history = Array.from({ length: 12 }, (_, i) => ({ sys: 118 + (i * 7) % 17, dia: 74 + (i * 5) % 11, pulse: 61 + (i * 3) % 14,
   date: i < 5 ? \`2025-12-\${20 + i}T07:1\${i}:20\` : \`2026-12-\${15 + i}T07:0\${i % 10}:20\`, irregular: i === 9, movement: i === 4 }));
-window.fake = createFakeMonitor(P, saved ? { key: saved, pairingMode: false, readings: history } : { readings: history, clockOffset: -5400 });
+window.fake = createFakeMonitor(P, saved ? { key: saved, pairingMode: false, readings: history, clockOffset: -5400 } : { readings: history, clockOffset: -5400 });
 Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async (o) => { window.asked = o; return window.fake.device; } } });
 await import('./app.real.js');
 `;
@@ -103,7 +103,21 @@ try {
   await see('connect-text', 'Listening');
   step('pairs, imports readings and charts them');
 
-  await page.click('#github-notice-open');
+  await page.evaluate(() => { sessionStorage.fake = JSON.stringify(window.fake.key); });
+  await page.reload();
+  await see('latest-bp', '127/74');
+  assert.equal(await dots(), 12);
+  assert.equal(count(), 0);
+  await shot(page, '2a-notice');
+  await page.click('#github-notice-local');
+  assert.ok(!(await text('github-notice').isVisible()));
+  await shot(page, '2b-local');
+  step('keeps and charts readings on the phone without GitHub');
+
+  await page.click('#connect'); // the clock offset is known only while connected
+  await toast('Up to date with your monitor', 'success');
+  await page.click('#open-settings');
+  await see('github-text', 'kept on this phone');
   await page.fill('#token', 'bad');
   await page.click('#token-form button');
   await see('github-text', 'rejected the token');
@@ -170,6 +184,17 @@ try {
   await toast('GitHub sync failed', 'error');
   assert.equal(await dots(), 8, 'a failed sync keeps the chart');
   step('reopens from cache, reconnects without duplicating, survives a failed sync');
+
+  await page.click('#open-settings');
+  await page.click('summary');
+  await page.click('#forget-token');
+  await page.click('#close-settings');
+  await page.click('#ranges button:has-text("All")');
+  assert.equal(await dots(), OLD + 13);
+  await page.reload();
+  await page.locator('#chart g.systolic .reading').first().waitFor();
+  assert.equal(await dots(), OLD + 13, 'disconnecting GitHub keeps the history on the phone');
+  step('disconnects GitHub without losing the history');
 
   const dark = await browser.newContext({ viewport: { width: 360, height: 740 }, colorScheme: 'dark', storageState: await context.storageState(), serviceWorkers: 'block' });
   await mockGitHub(dark);

@@ -363,7 +363,9 @@ $('change-repo').onclick = (e) => {
   if (!settings.token) return $('token').focus();
   withBusy(e.target, async () => { await chooseRepo(settings.token); $('github').scrollIntoView({ behavior: 'smooth' }); });
 };
-$('forget-token').onclick = () => { settings.token = null; choosingRepo = false; githubError = ''; forgetHistory(); render(); };
+// Everything seen so far stays on the phone; only the connection goes.
+$('forget-token').onclick = () => { settings.token = null; choosingRepo = false; githubError = ''; render(); renderHistory(); };
+$('github-notice-local').onclick = () => { settings.localOnly = true; renderHistory(); };
 $('github-action').onclick = () => syncGitHub();
 addEventListener('online', () => syncGitHub({ quiet: true }));
 
@@ -425,7 +427,7 @@ function render() {
   $('repo-form').hidden = !choosingRepo;
   $('github-text').textContent = githubError
     || (choosingRepo ? 'Choose where to store your readings.'
-      : !token ? 'Connect to store your readings.'
+      : !token ? 'Not connected. Readings are kept on this phone. Connect to back them up as well.'
       : !repo ? 'No repository chosen yet.'
       : saving ? `Saving to ${repo}…`
       : waiting ? `${plural(waiting, 'reading')} waiting to be saved to ${repo}.`
@@ -447,7 +449,7 @@ function renderHistory() {
   const last = all[0];
   $('empty').hidden = Boolean(last);
   $('latest').hidden = $('trend').hidden = $('history').hidden = !last;
-  $('github-notice').hidden = !last || Boolean(settings.token && settings.repo);
+  $('github-notice').hidden = !last || settings.localOnly || Boolean(settings.token && settings.repo);
   if (!last) return;
   $('latest-when').textContent = formatDate(last);
   $('latest-bp').textContent = `${last.systolic}/${last.diastolic}`;

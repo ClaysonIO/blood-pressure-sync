@@ -12,7 +12,11 @@ Needs Chrome on Android, or Chrome or Edge on a computer with Bluetooth. Safari 
 
 While the page is open it keeps listening and saves new readings by itself. Chrome forgets Bluetooth devices when a page closes, so on later visits tap **Connect** and pick the monitor. Enabling `chrome://flags/#enable-web-bluetooth-new-permissions-backend` is meant to remove that step.
 
-## What is stored
+## Without GitHub
+
+GitHub is optional. Readings are always stored on the phone first, and the chart, averages and list work from that copy. Connect GitHub later and everything collected so far is uploaded. Until then the phone holds the only copy apart from the monitor's own last 80, so clearing Chrome's data for the site deletes it.
+
+## What is stored on GitHub
 
 `data/blood pressure/<year>.jsonl`, one reading per line, oldest first:
 
@@ -27,7 +31,7 @@ While the page is open it keeps listening and saves new readings by itself. Chro
 
 The chart reads every `.jsonl` file in that folder, including ones from other tools. Lines may use `date`, `dateTime` or `timestamp`, `systolic` or `sys`, `diastolic` or `dia`, and `pulse`, `heartRate` or `bpm`. A reading with the same values in the same minute counts once. Chart colours are the `--systolic`, `--diastolic` and `--pulse` variables at the top of `styles.css`.
 
-The token, pairing key and recent readings are kept in the browser's local storage. Every page on the same web address can read that storage, which is why the token should reach only one repository.
+The token, pairing key and readings are kept in the browser's local storage. Every page on the same web address can read that storage, which is why the token should reach only one repository.
 
 ## What it writes to the monitor
 
