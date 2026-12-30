@@ -1,0 +1,69 @@
+:root {
+  color-scheme: light dark;
+  --bg: #eef2f3; --card: #fff; --ink: #14262c; --muted: #55686f; --line: #d5dfe2;
+  --accent: #0b6b7d; --on-accent: #fff; --ok: #1c7f55; --busy: #b0700a; --bad: #b3372b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10181b; --card: #1a2529; --ink: #e6eef0; --muted: #9cb0b7; --line: #2d3c42;
+    --accent: #6cc6d8; --on-accent: #07262d; --ok: #62c997; --busy: #e6b055; --bad: #f08a7d;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+main {
+  max-width: 34rem; margin: 0 auto; display: grid; gap: 12px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+}
+section, details { background: var(--card); border-radius: 14px; padding: 16px; min-width: 0; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 1.15rem; }
+h2 { font-size: 1rem; }
+p { overflow-wrap: anywhere; }
+small, .muted { color: var(--muted); font-size: .875rem; }
+a { color: var(--accent); }
+code { font-size: .8rem; overflow-wrap: anywhere; user-select: all; }
+
+.status { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.status p { color: var(--muted); }
+.dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 7px; background: var(--muted); }
+[data-state="listening"] .dot { background: var(--ok); animation: pulse 2.4s ease-in-out infinite; }
+[data-state="busy"] .dot { background: var(--busy); animation: pulse 1s ease-in-out infinite; }
+[data-state="error"] .dot { background: var(--bad); }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+.status button { grid-column: 1 / -1; margin-top: 12px; }
+
+.numbers { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-top: 4px; }
+.numbers strong { display: block; font-size: clamp(2.6rem, 15vw, 4rem); line-height: 1.05; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.numbers span { color: var(--muted); font-size: .875rem; }
+.flags { margin-top: 10px; color: var(--busy); font-size: .9rem; }
+
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.row p { color: var(--muted); font-size: .925rem; }
+.row button { flex: none; }
+
+button, input, select { font: inherit; min-height: 44px; border-radius: 10px; }
+button { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 0 16px; font-weight: 550; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.quiet { border-color: transparent; color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+form { display: grid; gap: 8px; margin-top: 14px; }
+label { font-weight: 550; }
+input:not([type]), input[type="password"], select { width: 100%; padding: 0 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.warn { color: var(--bad); font-size: .9rem; }
+
+#history ol { list-style: none; margin: 8px 0 0; padding: 0; }
+#history li { display: grid; grid-template-columns: 1fr auto 4.5rem; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); align-items: baseline; }
+#history li b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+#history li span:last-child { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+#history li small { display: block; }
+
+summary { font-weight: 550; cursor: pointer; min-height: 28px; }
+.check { display: flex; gap: 12px; margin: 14px 0; font-weight: 400; }
+.check input { min-height: 0; width: 20px; height: 20px; flex: none; margin: 2px 0 0; accent-color: var(--accent); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+pre { font-size: .72rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+pre:empty { display: none; }
