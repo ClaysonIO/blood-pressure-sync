@@ -15,24 +15,68 @@
 </head>
 <body>
   <main>
+    <header>
+      <h1>Blood pressure</h1>
+      <button id="connect" class="chip" data-state="idle"><span class="dot" aria-hidden="true"></span><span id="connect-text"></span></button>
+      <button id="open-settings" class="icon" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>
+      </button>
+    </header>
+
+    <section class="row notice" id="clock-notice" hidden>
+      <p id="clock-notice-text"></p>
+      <button id="clock-notice-set">Set time</button>
+    </section>
+
+    <section class="row notice" id="github-notice" hidden>
+      <p>Readings are only on this phone.</p>
+      <button id="github-notice-open">Connect GitHub</button>
+    </section>
+
+    <section id="empty" hidden>
+      <h2>No readings yet</h2>
+      <p class="muted">Pair your monitor to bring in its stored readings, or connect GitHub to show the history you already have there.</p>
+      <div class="buttons">
+        <button class="primary" id="empty-pair">Pair monitor</button>
+        <button id="empty-github">Connect GitHub</button>
+      </div>
+    </section>
+
+    <section id="latest" class="latest" hidden>
+      <p class="muted">Latest, <span id="latest-when"></span></p>
+      <div class="numbers">
+        <div><strong id="latest-bp"></strong><span>mmHg</span></div>
+        <div><strong id="latest-pulse"></strong><span>pulse</span></div>
+      </div>
+      <p class="flags" id="latest-flags" hidden></p>
+    </section>
+
+    <section id="trend" hidden>
+      <div class="ranges" id="ranges" role="group" aria-label="Time range"></div>
+      <dl class="tiles" id="tiles"></dl>
+      <p class="legend" id="legend"><span><i class="systolic"></i>Systolic</span><span><i class="diastolic"></i>Diastolic</span><span class="muted" id="legend-unit"></span></p>
+      <div id="chart"></div>
+      <p class="muted" id="limits">Dashed lines: US guidelines call blood pressure high from 130 systolic or 80 diastolic. Touch the chart to see a reading.</p>
+      <p class="muted" id="range-empty" hidden>No readings in this period.</p>
+    </section>
+
+    <section id="history" hidden>
+      <h2>All readings</h2>
+      <ol id="history-list"></ol>
+      <button id="history-more" class="quiet" hidden>Show more</button>
+    </section>
+  </main>
+
+  <dialog id="settings" aria-label="Settings">
+    <header><h1>Settings</h1><button id="close-settings">Done</button></header>
     <section class="status" id="status" data-state="idle" aria-live="polite">
       <span class="dot" aria-hidden="true"></span>
       <div>
-        <h1 id="status-title">BP Sync</h1>
+        <h2 id="status-title"></h2>
         <p id="status-text"></p>
       </div>
       <button id="main-action" class="primary" hidden></button>
       <button id="cancel-pair" class="quiet" hidden>Cancel</button>
-    </section>
-
-    <section id="latest" class="latest" hidden>
-      <p class="muted" id="latest-when"></p>
-      <div class="numbers">
-        <div><strong id="latest-sys"></strong><span>Systolic</span></div>
-        <div><strong id="latest-dia"></strong><span>Diastolic</span></div>
-        <div><strong id="latest-pulse"></strong><span>Pulse</span></div>
-      </div>
-      <p class="flags" id="latest-flags" hidden></p>
     </section>
 
     <section class="row" id="clock" hidden>
@@ -66,14 +110,8 @@
       </form>
     </section>
 
-    <section id="history" hidden>
-      <h2>History</h2>
-      <ol id="history-list"></ol>
-      <button id="history-more" class="quiet" hidden>Show more</button>
-    </section>
-
     <details>
-      <summary>Settings and troubleshooting</summary>
+      <summary>More options</summary>
       <label class="check"><input type="checkbox" id="mark-sent">
         <span>Mark readings as transferred on the monitor<br><small>Stops the monitor's sync reminder. Omron Connect will no longer receive those readings.</small></span></label>
       <div class="buttons">
@@ -87,7 +125,11 @@
         <code>chrome://flags/#enable-web-bluetooth-new-permissions-backend</code> in Chrome, choose Enabled and restart Chrome.</p>
       <pre id="log" tabindex="0" aria-label="Connection log"></pre>
     </details>
-  </main>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span class="dot" aria-hidden="true"></span><p id="toast-text"></p><button id="toast-action" class="quiet" hidden></button>
+  </div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

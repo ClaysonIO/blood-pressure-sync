@@ -1,4 +1,7 @@
-// Stores readings as data/blood pressure/<year>.jsonl in the chosen repository.
+// Reads and stores readings in the chosen repository: every .jsonl file under
+// data/blood pressure/ is history, and new readings go to <year>.jsonl there.
+import { parseJsonl } from './history.js';
+
 const API = 'https://api.github.com';
 export const FOLDER = 'data/blood pressure';
 
@@ -81,8 +84,38 @@ export const yearOf = (r) => (r.date ?? r.syncedAt).slice(0, 4);
 
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
 
-async function saveYear(token, repo, year, readings) {
-  const path = `/repos/${repo}/contents/${encodePath(`${FOLDER}/${year}.jsonl`)}`;
+const readBlob = async (token, repo, sha) => decode((await call(token, `/repos/${repo}/git/blobs/${sha}`)).content);
+
+/**
+ * Finds the readings folder whatever its capitals. Creating "blood pressure"
+ * next to an existing "Blood Pressure" would break checkouts on Windows and macOS.
+ */
+async function findFolder(token, repo) {
+  let entries = [];
+  try { entries = await call(token, `/repos/${repo}/contents/data`); } catch (e) { if (e.status !== 404) throw e; }
+  const matches = Array.isArray(entries) ? entries.filter((e) => e.type === 'dir' && e.path.toLowerCase() === FOLDER) : [];
+  return { matches, folder: (matches.find((e) => e.path === FOLDER) ?? matches[0])?.path ?? FOLDER };
+}
+
+/**
+ * Every reading in the folder, as { path: { sha, readings } }. Files whose
+ * content has not changed since `cached` are not downloaded again.
+ */
+export async function loadHistory(token, repo, cached = {}) {
+  const { matches } = await findFolder(token, repo);
+  const files = {};
+  for (const dir of matches) {
+    const { tree } = await call(token, `/repos/${repo}/git/trees/${dir.sha}?recursive=1`);
+    await Promise.all(tree.filter((f) => f.type === 'blob' && /\.jsonl$/i.test(f.path)).map(async (f) => {
+      const path = `${dir.path}/${f.path}`;
+      files[path] = cached[path]?.sha === f.sha ? cached[path] : { sha: f.sha, readings: parseJsonl(await readBlob(token, repo, f.sha)) };
+    }));
+  }
+  return files;
+}
+
+async function saveYear(token, repo, folder, year, readings) {
+  const path = `/repos/${repo}/contents/${encodePath(`${folder}/${year}.jsonl`)}`;
   for (let attempt = 1; ; attempt++) {
     let text = '';
     let sha;
@@ -90,7 +123,7 @@ async function saveYear(token, repo, year, readings) {
       const file = await call(token, path);
       sha = file.sha;
       // Files over 1 MB come back without their content.
-      text = decode(file.encoding === 'base64' ? file.content : (await call(token, `/repos/${repo}/git/blobs/${sha}`)).content);
+      text = file.encoding === 'base64' ? decode(file.content) : await readBlob(token, repo, sha);
     } catch (e) { if (e.status !== 404) throw e; }
     const merged = mergeLines(text, readings);
     if (!merged.added) return;
@@ -111,8 +144,9 @@ async function saveYear(token, repo, year, readings) {
 
 export async function saveReadings(token, repo, readings, onSaved) {
   const years = Map.groupBy ? Map.groupBy(readings, yearOf) : readings.reduce((m, r) => m.set(yearOf(r), [...(m.get(yearOf(r)) ?? []), r]), new Map());
+  const { folder } = await findFolder(token, repo);
   for (const [year, group] of [...years].sort()) {
-    await saveYear(token, repo, year, group);
+    await saveYear(token, repo, folder, year, group);
     onSaved(group);
   }
 }

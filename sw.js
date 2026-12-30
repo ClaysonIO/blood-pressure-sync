@@ -1,7 +1,7 @@
 // Keeps the app opening without a connection. Always prefers the network copy,
 // and never touches requests to GitHub.
-const CACHE = 'bp-sync-v1';
-const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/github.js', 'js/monitor.js', 'js/protocol.js', 'js/store.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'bp-sync-v2';
+const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/chart.js', 'js/github.js', 'js/history.js', 'js/monitor.js', 'js/protocol.js', 'js/store.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

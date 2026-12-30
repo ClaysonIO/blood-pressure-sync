@@ -15,6 +15,11 @@ export const settings = {
   set token(v) { set('token', v); },
   get repo() { return get('repo', null); },
   set repo(v) { set('repo', v); },
+  get range() { return get('range', 'All'); },
+  set range(v) { set('range', v); },
+  /** Readings last seen on GitHub, so the chart opens at once and works offline. */
+  get history() { return get('history', {}); },
+  set history(v) { try { set('history', v); } catch { set('history', null); } },
   get markSent() { return get('markSent', false); },
   set markSent(v) { set('markSent', v); },
 };
