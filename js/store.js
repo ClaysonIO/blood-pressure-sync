@@ -19,6 +19,9 @@ export const settings = {
   set repo(v) { set('repo', v); },
   get range() { return get('range', 'All'); },
   set range(v) { set('range', v); },
+  /** Which chart is open: 'time' or 'zones'. */
+  get view() { return get('view', 'time'); },
+  set view(v) { set('view', v); },
   /** Readings last seen on GitHub, so the chart opens at once and works offline. */
   get history() { return get('history', {}); },
   set history(v) { try { set('history', v); } catch { set('history', null); } },

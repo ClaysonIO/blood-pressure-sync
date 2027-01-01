@@ -3,12 +3,14 @@
   --bg: #eef2f3; --card: #fff; --ink: #14262c; --muted: #55686f; --line: #d5dfe2;
   --accent: #0b6b7d; --on-accent: #fff; --ok: #1c7f55; --busy: #b0700a; --bad: #b3372b;
   --systolic: #257de0; --diastolic: #f47230; --pulse: #00b894;
+  --normal: #0aac23; --elevated: #fbb315; --stage1: #f18a59; --stage2: #dc3c3d; --severe: #8e1b3a; --zone: .26;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #10181b; --card: #1a2529; --ink: #e6eef0; --muted: #9cb0b7; --line: #2d3c42;
     --accent: #6cc6d8; --on-accent: #07262d; --ok: #62c997; --busy: #e6b055; --bad: #f08a7d;
     --systolic: #338ced; --diastolic: #e76624; --pulse: #00a888;
+    --severe: #c2185b; --zone: .34;
   }
 }
 * { box-sizing: border-box; }
@@ -83,9 +85,9 @@ header h1 { flex: 1; font-size: clamp(1.1rem, 5vw, 1.3rem); white-space: nowrap;
 #empty { padding: 24px 16px; }
 #empty .buttons { margin: 16px 0 0; }
 
-.ranges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg); border-radius: 12px; padding: 4px; }
-.ranges button { border: 0; border-radius: 9px; padding: 0; min-height: 40px; color: var(--muted); }
-.ranges button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px #0003; }
+.ranges, .views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg); border-radius: 12px; padding: 4px; }
+.ranges button, .views button { border: 0; border-radius: 9px; padding: 0; min-height: 40px; color: var(--muted); }
+.ranges button[aria-pressed="true"], .views button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px #0003; }
 .tiles { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 8px 12px; margin: 16px 0; }
 .tiles dt { color: var(--muted); font-size: .8rem; }
 .tiles dd { margin: 0; font-weight: 600; font-size: 1.1rem; }
@@ -138,3 +140,35 @@ section > .muted + .buttons { margin: 12px 0 0; }
 .options button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .typed { display: flex; gap: 8px; }
 .typed input { min-width: 0; }
+
+.views { grid-template-columns: 1fr 1fr; margin-bottom: 8px; }
+.normal { --z: var(--normal); }
+.elevated { --z: var(--elevated); }
+.stage1 { --z: var(--stage1); }
+.stage2 { --z: var(--stage2); }
+.severe { --z: var(--severe); }
+#zones { position: relative; margin-top: 8px; }
+#zones svg { display: block; touch-action: pan-y; border-radius: 6px; }
+.zone-base { fill: var(--card); stroke: var(--card); stroke-width: 2; }
+.zone { fill: var(--z); fill-opacity: var(--zone); stroke: var(--card); stroke-width: 2; }
+.zone-name { fill: var(--ink); font-size: 12px; font-weight: 600; }
+.point { fill: var(--ink); opacity: .32; }
+.average, .average-halo { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.average-halo { stroke: var(--card); stroke-width: 5.5; opacity: .7; }
+.now { fill: var(--ink); stroke: var(--card); stroke-width: 2.5; }
+.legend i.dot-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.legend i.average-mark { background: var(--accent); }
+.player { display: flex; align-items: center; gap: 12px; }
+.player > div { flex: 1; min-width: 0; }
+.player p { font-size: .925rem; font-variant-numeric: tabular-nums; }
+.player .icon { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.player .icon path { fill: currentColor; stroke-linejoin: round; }
+input#scrub { display: block; min-height: 32px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+#zone-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+#zone-table th { text-align: left; font-weight: 550; }
+#zone-table thead th { color: var(--muted); font-size: .8rem; font-weight: 400; }
+#zone-table td, #zone-table th:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#zone-table tbody :is(th, td) { border-top: 1px solid var(--line); padding: 8px 0; vertical-align: baseline; }
+#zone-table tbody th { text-align: left; }
+#zone-table small { display: block; margin-left: 20px; font-weight: 400; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; background: var(--z); }
