@@ -136,3 +136,30 @@ export function trend(list, unit) {
   }
   return runs;
 }
+
+/**
+ * Blood pressure categories for adults in the 2025 AHA/ACC guideline, lowest
+ * first. A reading belongs to the first one where it is below both limits.
+ * https://professional.heart.org/en/science-news/2025-high-blood-pressure-guideline/top-things-to-know
+ * "Severe" (above 180 or above 120) is the American Heart Association's addition:
+ * https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings
+ */
+export const CATEGORIES = [
+  { id: 'normal', name: 'Normal', rule: 'below 120 and below 80', systolic: 120, diastolic: 80 },
+  { id: 'elevated', name: 'Elevated', rule: '120 to 129 and below 80', systolic: 130, diastolic: 80 },
+  { id: 'stage1', name: 'High, stage 1', rule: '130 to 139 or 80 to 89', systolic: 140, diastolic: 90 },
+  { id: 'stage2', name: 'High, stage 2', rule: '140 or more, or 90 or more', systolic: 181, diastolic: 121 },
+  { id: 'severe', name: 'Severe', rule: 'above 180 or above 120', systolic: Infinity, diastolic: Infinity },
+];
+export const categoryOf = (r) => CATEGORIES.find((c) => r.systolic < c.systolic && r.diastolic < c.diastolic);
+
+/** The average of up to `size` readings ending at each one. Starts afresh after a long gap. */
+export function runningAverage(list, size = 10) {
+  let start = 0;
+  return list.map((r, i) => {
+    const restart = i > 0 && r.t - list[i - 1].t > LONGEST_GAP.month;
+    if (restart) start = i;
+    const window = list.slice(Math.max(start, i - size + 1), i + 1);
+    return { systolic: mean(window, 'systolic'), diastolic: mean(window, 'diastolic'), restart };
+  });
+}

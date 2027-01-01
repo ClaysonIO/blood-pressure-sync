@@ -32,6 +32,17 @@ const browser = await chromium.launch();
 const errors = [];
 async function open(context) {
   const page = await context.newPage();
+  // The simulated readings have fixed dates, so the page's clock starts from one too.
+  await page.addInitScript(() => {
+    const RealDate = Date;
+    const started = RealDate.now();
+    sessionStorage.started ??= started;
+    const shift = new RealDate('2026-12-30T15:14:00').getTime() - Number(sessionStorage.started);
+    globalThis.Date = class extends RealDate {
+      constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); }
+      static now() { return RealDate.now() + shift; }
+    };
+  });
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of (40[134]|500)/.test(m.text())) errors.push(m.text()); });
@@ -167,6 +178,39 @@ try {
   await shot(page, '6-month');
   step('filters by range and shows a reading on touch');
 
+  await page.click('#ranges button:has-text("All")');
+  await page.click('#views >> text=Ranges');
+  const points = () => page.locator('#zones .point:not([visibility])').count();
+  assert.equal(await points(), OLD + 13);
+  await see('zones-now', 'High, stage 1'); // 127/81: the lower number decides
+  await page.waitForTimeout(4200);
+  await shot(page, '11-zones');
+  await page.click('#play');
+  await page.waitForTimeout(700);
+  const early = await points();
+  assert.ok(early > 1 && early < 60, `plays from the start, ${early} shown`);
+  await page.evaluate(() => dispatchEvent(new Event('online'))); // a sync in the middle
+  await page.waitForTimeout(700);
+  const later = await points();
+  assert.ok(later > early && later < 90, `keeps playing through a sync, ${later} shown`);
+  await page.click('#play');
+  const paused = await points();
+  await shot(page, '12-zones-playing');
+  assert.equal(await points(), paused);
+  await page.locator('#scrub').fill('20');
+  assert.equal(await points(), 21);
+  await page.locator('#zones svg').focus();
+  await page.keyboard.press('End');
+  assert.equal(await points(), OLD + 13);
+  const shares = await page.locator('#zone-table tbody td').allInnerTexts();
+  assert.equal(shares.reduce((n, t) => n + parseInt(t, 10), 0), OLD + 13);
+  const now = await page.locator('#zones .now').boundingBox();
+  await page.mouse.move(now.x + 7, now.y + 7);
+  await see('zones', 'High, stage 1. Omron BP5250');
+  await page.click('#views >> text=Over time');
+  await page.click('#ranges button:has-text("1M")');
+  step('shows readings on the ranges and plays them in order');
+
   await page.evaluate(() => { sessionStorage.fake = JSON.stringify(window.fake.key); });
   let release;
   hold = new Promise((r) => { release = r; });
@@ -252,6 +296,9 @@ try {
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#settings').scrollWidth <= innerWidth);
   assert.ok(await fits(), 'no sideways scrolling');
   await shot(page, '7-dark');
+  await page.click('#views >> text=Ranges');
+  assert.ok(await fits(), 'no sideways scrolling in the ranges view');
+  await shot(page, '7b-dark-zones');
   await page.click('#open-settings');
   await page.click('summary');
   assert.ok(await fits(), 'no sideways scrolling in settings');

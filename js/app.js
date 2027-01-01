@@ -1,9 +1,10 @@
 import { chooseMonitor, isSupported, PairingNeeded, rememberedMonitor, runSession, waitForAdvertisement } from './monitor.js';
 import { drawChart } from './chart.js';
 import { listRepositories, loadHistory, saveReadings, toLine } from './github.js';
-import { DAY, inRange, localWall, mergeReadings, newReadings, parseJsonl, RANGES, sourcesOf, summarize } from './history.js';
+import { CATEGORIES, categoryOf, DAY, inRange, localWall, mergeReadings, newReadings, parseJsonl, RANGES, sourcesOf, summarize } from './history.js';
 import { SOURCE } from './protocol.js';
 import { pairingKey, readings, settings } from './store.js';
+import { drawZones } from './zones.js';
 
 const $ = (id) => document.getElementById(id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -600,7 +601,12 @@ function renderHistory() {
   const list = inRange(all, range);
   const sum = summarize(list);
   $('range-empty').hidden = Boolean(sum);
-  $('chart').hidden = $('tiles').hidden = $('legend').hidden = $('limits').hidden = !sum;
+  const zonesView = settings.view === 'zones';
+  for (const b of $('views').children) b.setAttribute('aria-pressed', (b.dataset.view === 'zones') === zonesView);
+  $('tiles').hidden = !sum;
+  $('chart').hidden = $('legend').hidden = $('limits').hidden = !sum || zonesView;
+  $('zones-view').hidden = !sum || !zonesView;
+  if (!sum || !zonesView) { zones?.pause(); zones = null; zonesKey = ''; }
   if (sum) {
     const pair = (r) => `${r.systolic}/${r.diastolic}`;
     $('tiles').replaceChildren(...[['Average', pair(sum)], ['Highest', pair(sum.highest)], ['Lowest', pair(sum.lowest)], ['Readings', sum.count]].map(([name, value]) => {
@@ -612,19 +618,17 @@ function renderHistory() {
       div.append(dt, dd);
       return div;
     }));
+    if (zonesView) renderZones(list, sum); else {
     const end = list.at(-1).t;
     const [from, to] = range === 'All' ? [Math.min(list[0].t, end - 7 * DAY), end] : [Date.now() - RANGES[range] * DAY, Math.max(Date.now(), end)];
     chartWidth = $('chart').clientWidth;
     const unit = drawChart($('chart'), {
       list, from, to,
       label: `Blood pressure and pulse, ${plural(sum.count, 'reading')}, average ${pair(sum)}, latest ${pair(last)}. Use the arrow keys to step through readings.`,
-      describe: (r) => ({
-        title: formatDate(r),
-        rows: [['systolic', 'systolic', r.systolic], ['diastolic', 'diastolic', r.diastolic], ...(r.pulse ? [['pulse', 'pulse', r.pulse]] : [])],
-        note: [flags(r), sourcesOf(r).join(', ')].filter(Boolean).join('. '),
-      }),
+      describe,
     });
     $('legend-unit').textContent = `Line: ${{ day: 'daily', week: 'weekly', month: 'monthly' }[unit]} average`;
+    }
   }
 
   $('history-list').replaceChildren(...all.slice(0, shown).map((r) => {
@@ -638,6 +642,59 @@ function renderHistory() {
   }));
   $('history-more').hidden = all.length <= shown;
 }
+const describe = (r) => ({
+  title: formatDate(r),
+  rows: [['systolic', 'systolic', r.systolic], ['diastolic', 'diastolic', r.diastolic], ...(r.pulse ? [['pulse', 'pulse', r.pulse]] : [])],
+  note: [flags(r), sourcesOf(r).join(', ')].filter(Boolean).join('. '),
+});
+
+let zones = null;
+let zonesKey = '';
+const dayOnly = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function renderZones(list, sum) {
+  // A sync that brings nothing new must not interrupt the animation.
+  const key = [settings.range, $('zones').clientWidth, list.length, list[0].t, list.at(-1).t].join();
+  if (key === zonesKey) return;
+  zones?.pause();
+  zonesKey = key;
+  const counts = new Map(CATEGORIES.map((c) => [c, 0]));
+  for (const r of list) counts.set(categoryOf(r), counts.get(categoryOf(r)) + 1);
+  $('zone-table').tBodies[0].replaceChildren(...[...counts].filter(([c, n]) => n || c.id !== 'severe').map(([c, n]) => {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.scope = 'row';
+    const mark = document.createElement('i');
+    mark.className = `swatch ${c.id}`;
+    const rule = document.createElement('small');
+    rule.textContent = c.rule;
+    th.append(mark, c.name, rule);
+    const td = document.createElement('td');
+    td.textContent = `${n} (${Math.round((n / list.length) * 100)}%)`;
+    tr.append(th, td);
+    return tr;
+  }));
+  $('severe-note').hidden = !list.some((r) => categoryOf(r).id === 'severe');
+  $('scrub').max = list.length - 1;
+  $('scrub').disabled = $('play').disabled = list.length < 2;
+  zones = drawZones($('zones'), {
+    list,
+    label: `Readings by blood pressure range, diastolic across and systolic up. ${plural(list.length, 'reading')}, average ${sum.systolic}/${sum.diastolic}. Space plays them in order, arrow keys step.`,
+    describe: (r) => { const d = describe(r); return { ...d, note: [categoryOf(r).name, d.note].filter(Boolean).join('. ') }; },
+    onStep: (i, playing) => {
+      const text = `${dayOnly.format(list[i].t)}: ${categoryOf(list[i]).name}`;
+      $('zones-now').textContent = text;
+      $('scrub').value = i;
+      $('scrub').setAttribute('aria-valuetext', text);
+      $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      $('play').dataset.playing = playing;
+      $('play-icon').setAttribute('d', playing ? 'M8 5v14M16 5v14' : 'M8 5l11 7-11 7z');
+    },
+  });
+}
+$('play').onclick = () => ($('play').dataset.playing === 'true' ? zones?.pause() : zones?.play());
+$('scrub').oninput = (e) => zones?.go(Number(e.target.value));
+for (const b of $('views').children) b.onclick = () => { settings.view = b.dataset.view; renderHistory(); };
+new ResizeObserver(() => { if ($('zones').clientWidth && zonesKey) renderHistory(); }).observe($('zones'));
 new ResizeObserver(() => { if ($('chart').clientWidth && $('chart').clientWidth !== chartWidth) renderHistory(); }).observe($('chart'));
 
 $('history-more').onclick = () => { shown += 50; renderHistory(); };

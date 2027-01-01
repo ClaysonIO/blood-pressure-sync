@@ -60,8 +60,31 @@
     </section>
 
     <section id="trend" hidden>
+      <div class="views" id="views" role="group" aria-label="Chart">
+        <button data-view="time">Over time</button>
+        <button data-view="zones">Ranges</button>
+      </div>
       <div class="ranges" id="ranges" role="group" aria-label="Time range"></div>
       <dl class="tiles" id="tiles"></dl>
+      <div id="zones-view" hidden>
+        <div class="player">
+          <button id="play" class="icon" aria-label="Play">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path id="play-icon" /></svg>
+          </button>
+          <div>
+            <p id="zones-now"></p>
+            <input type="range" id="scrub" min="0" step="1" aria-label="Reading">
+          </div>
+        </div>
+        <div id="zones"></div>
+        <p class="legend"><span><i class="dot-mark"></i>Reading</span><span><i class="average-mark"></i>Path of the 10-reading average</span></p>
+        <table id="zone-table">
+          <thead><tr><th scope="col">Range</th><th scope="col">Readings</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="warn" id="severe-note" hidden>Above 180 or above 120: wait a few minutes and measure again. With symptoms such as chest pain, shortness of breath or trouble speaking, call 911.</p>
+        <p class="muted">Ranges from the 2025 American Heart Association guideline, which are the same for all adults. They are meant for your average, not one reading.</p>
+      </div>
       <p class="legend" id="legend"><span><i class="systolic"></i>Systolic</span><span><i class="diastolic"></i>Diastolic</span><span class="muted" id="legend-unit"></span></p>
       <div id="chart"></div>
       <p class="muted" id="limits">Dashed lines: US guidelines call blood pressure high from 130 systolic or 80 diastolic. Touch the chart to see a reading.</p>

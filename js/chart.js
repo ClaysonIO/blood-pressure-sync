@@ -10,11 +10,24 @@ const PULSE_TOP = BP_HEIGHT + 44;
 const PULSE_HEIGHT = 80;
 const HEIGHT = PULSE_TOP + PULSE_HEIGHT + 26;
 
-function el(name, attrs = {}, text) {
+export function el(name, attrs = {}, text) {
   const e = document.createElementNS(NS, name);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   if (text !== undefined) e.textContent = text;
   return e;
+}
+
+/** `rows` are [series, name, value]. Text only, so nothing in a file can become markup. */
+export function fillTip(tip, { title, rows, note }) {
+  const line = (...content) => { const p = document.createElement('p'); p.append(...content); return p; };
+  tip.replaceChildren(line(title), ...rows.map(([key, name, value]) => {
+    const mark = document.createElement('i');
+    mark.className = key;
+    const b = document.createElement('b');
+    b.textContent = value;
+    return line(mark, b, ` ${name}`);
+  }), ...(note ? [line(note)] : []));
+  tip.hidden = false;
 }
 
 /** Evenly meaningful dates: days, weeks, months or years, whichever fits. */
@@ -133,20 +146,7 @@ export function drawChart(root, { list, from, to, label, describe }) {
       c.setAttribute('visibility', visible ? 'inherit' : 'hidden');
       if (visible) { c.setAttribute('cx', at); c.setAttribute('cy', y(r[key])); }
     }
-    const { title, rows, note } = describe(r);
-    const head = document.createElement('p');
-    head.textContent = title;
-    tip.replaceChildren(head, ...rows.map(([key, name, value]) => {
-      const p = document.createElement('p');
-      const mark = document.createElement('i');
-      mark.className = key;
-      const b = document.createElement('b');
-      b.textContent = value;
-      p.append(mark, b, ` ${name}`);
-      return p;
-    }));
-    if (note) { const p = document.createElement('p'); p.textContent = note; tip.append(p); }
-    tip.hidden = false;
+    fillTip(tip, describe(r));
     const w = tip.offsetWidth;
     const leftSide = at + 14 + w > width;
     tip.style.left = `${Math.max(0, leftSide ? at - 14 - w : at + 14)}px`;

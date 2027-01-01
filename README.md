@@ -33,6 +33,8 @@ Bluetooth needs Chrome on Android, or Chrome or Edge on a computer. Safari and F
 
 **The chart.** Choose 1 month, 3 months, 1 year or everything. Dots are readings, lines are averages, and the latest reading is labelled. Touch the chart to see one reading, or use the arrow keys.
 
+**The ranges.** **Ranges** above the chart switches to one chart of both numbers, diastolic across and systolic up, over the categories of the [2025 AHA/ACC guideline](https://professional.heart.org/en/science-news/2025-high-blood-pressure-guideline/top-things-to-know). They are the same for all adults. Press play to watch the readings in order, or drag the slider. The line follows the average of the last 10 readings, and the table counts how many fall in each range.
+
 **Adding a reading by hand.** Tap **Add** next to the latest reading. Pulse is optional. The source starts as `Manual`. Choose one or several, or type a new one such as `Doctor`; it is offered again next time. **Undo** is available for a few seconds, before the reading is uploaded. After that, correct a mistake by editing the file on GitHub.
 
 **Import and export.** Both are in Settings under **Your data**. Export saves every reading as one JSONL file. Import skips readings that are already there, so importing the same file twice is safe.
@@ -139,9 +141,10 @@ No build step and no dependencies.
 | --- | --- |
 | `js/app.js` | The screens and the sync loop |
 | `js/monitor.js`, `js/protocol.js` | Bluetooth, and the monitor's messages and memory |
-| `js/history.js`, `js/chart.js` | Reading files, merging and averages; the chart |
+| `js/history.js` | Reading files, merging, averages and the blood pressure categories |
+| `js/chart.js`, `js/zones.js` | The chart over time; the animated ranges chart |
 | `js/github.js`, `js/store.js` | Storage on GitHub and in the browser |
 
-Chart colours are the `--systolic`, `--diastolic` and `--pulse` variables at the top of `styles.css`.
+Chart colours are the `--systolic`, `--diastolic` and `--pulse` variables at the top of `styles.css`, and range colours are `--normal` to `--severe`.
 
 Every push to `main` runs the unit tests and then publishes the app with GitHub Actions (`.github/workflows/deploy.yml`). In Settings > Pages the source must be **GitHub Actions**.

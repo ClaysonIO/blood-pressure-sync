@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, inRange, localWall, mergeReadings, newReadings, normalize, parseJsonl, sourcesOf, summarize, trend } from '../js/history.js';
+import { categoryOf, DAY, inRange, localWall, mergeReadings, newReadings, normalize, parseJsonl, runningAverage, sourcesOf, summarize, trend } from '../js/history.js';
 import { toLine } from '../js/github.js';
 
 const r = (date, systolic, diastolic, extra) => ({ date, systolic, diastolic, pulse: 60, ...extra });
@@ -62,4 +62,17 @@ test('an import brings only what is missing', () => {
 test('exported lines read back the same', () => {
   const full = { date: '2026-04-09T07:30:41', systolic: 121, diastolic: 79, pulse: 60, irregularHeartbeat: false, movement: true, sequence: 7, source: ['Omron BP5250'], syncedAt: '2026-04-09T12:00:00.000Z', raw: 'ab' };
   assert.deepEqual(parseJsonl(toLine(full)), [full]);
+});
+
+test('categories follow "and" for the low ranges and "or" for the high ones', () => {
+  const name = (sys, dia) => categoryOf({ systolic: sys, diastolic: dia }).id;
+  assert.deepEqual(
+    [[119, 79], [120, 79], [129, 79], [130, 79], [119, 80], [139, 89], [140, 70], [115, 90], [180, 120], [181, 80], [150, 121]].map((p) => name(...p)),
+    ['normal', 'elevated', 'elevated', 'stage1', 'stage1', 'stage1', 'stage2', 'stage2', 'stage2', 'severe', 'severe'],
+  );
+});
+
+test('the running average looks back a few readings and restarts after a long gap', () => {
+  const list = [[0, 120], [1, 130], [2, 140], [200, 110]].map(([day, sys]) => ({ t: day * DAY, systolic: sys, diastolic: 80 }));
+  assert.deepEqual(runningAverage(list, 2).map((p) => [p.systolic, p.restart]), [[120, false], [125, false], [135, false], [110, true]]);
 });
